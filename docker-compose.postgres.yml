@@ -1,0 +1,77 @@
+# Sample docker-compose file to run Kanboard with Postgres
+# More information at https://docs.kanboard.org/v1/admin/docker/
+name: kanboard
+services:
+  app:
+    image: ${KANBOARD_IMAGE:-kanboard/kanboard:latest}
+    container_name: kanboard
+    restart: always
+    ports:
+     - "80:80"
+     - "443:443"
+    volumes:
+     - data:/var/www/app/data
+     - plugins:/var/www/app/plugins
+     - certs:/etc/nginx/ssl
+    environment:
+      DATABASE_URL: postgres://kanboard:kanboard-secret@db/kanboard
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - kanboard_net
+  db:
+    image: postgres:16.4
+    restart: always
+    environment:
+      POSTGRES_USER: kanboard
+      POSTGRES_PASSWORD: kanboard-secret
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kanboard"]
+      start_period: 15s
+      interval: 10s
+      timeout: 5s
+    networks:
+      - kanboard_net
+
+  adminer:
+    image: adminer:5.4.1
+    container_name: kanboard-adminer
+    ports:
+      - "8087:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    networks:
+      - kanboard_net
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: kanboard-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker_env/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./spa:/var/www/spa:ro
+    depends_on:
+      - app
+    networks:
+      - kanboard_net
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  data:
+    driver: local
+  plugins:
+    driver: local
+  certs:
+    driver: local
+  db:
+    driver: local
+
+networks:
+  kanboard_net:
+    driver: bridge
